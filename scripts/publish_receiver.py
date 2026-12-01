@@ -10,7 +10,7 @@ import sys
 
 if 'material_path' not in globals():
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from web.material_paths import is_season_metadata, material_path, material_directories
+    from web.material_paths import is_custom_manifest, is_season_metadata, material_path, material_directories, read_custom_manifest
 
 
 def display_metadata(data):
@@ -125,12 +125,15 @@ def receive(request):
             result = plan(root, files)  # Recheck under the lock, after transfer.
             if result['conflict'] and not request.get('overwrite'):
                 return dict(result, blocked=True)
-            changed = result['new'] + result['conflict']
+            changed = sorted(result['new'] + result['conflict'],
+                             key=lambda name: is_custom_manifest(Path(name)))
             # Validate the entire upload before publishing any file.
             for name in changed:
                 incoming = checked_path(stage, name)
                 if not incoming.is_file() or digest(incoming) != files[name]:
                     raise ValueError(f'uploaded file failed checksum: {name}')
+                if is_custom_manifest(Path(name)):
+                    read_custom_manifest(incoming)
             owner = tuple(map(int, request.get('owner', '10001:10001').split(':')))
             if len(owner) != 2 or min(owner) < 0:
                 raise ValueError('owner must be UID:GID')

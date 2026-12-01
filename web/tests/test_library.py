@@ -114,6 +114,43 @@ class RoutesTests(LibraryTests):
         self.assertEqual(api_ids, {self.bv.name, first, last})
         self.assertIn(f'value="{last}"', self.request('/upload')['body'].decode())
 
+    def test_custom_collection_hides_member_tiles_and_keeps_cross_author_parts(self):
+        name = 'custom-' + 'a' * 32
+        bvid = 'BV1z6Mu6LE7i'
+        missing = 'BV1rRYM65ENj'
+        video = self.root / 'up-34' / bvid
+        video.mkdir(parents=True)
+        (video / 'metadata.json').write_text(json.dumps({'title': '跨作者课程', 'owner': {'name': '作者乙'}}))
+        for part in ('P01', 'P02'):
+            folder = video / part
+            folder.mkdir()
+            (folder / 'part.pdf').write_bytes(b'%PDF')
+            (folder / 'transcript.jsonl').write_text(json.dumps({'start': 61, 'text': part}))
+        (self.bv / 'note.pdf').write_bytes(b'%PDF')
+        (self.bv / 'metadata.json').write_text(json.dumps({'title': '单 P 讲义', 'owner': {'name': '作者甲'}}))
+        folder = self.root / 'collections'
+        folder.mkdir()
+        (folder / f'{name}.json').write_text(json.dumps({
+            'title': 'Lauren Tan', 'members': [self.bv.name, missing, bvid], 'sort': 'pubdate',
+            'pubdates': {self.bv.name: 20, bvid: 10},
+        }))
+        url = f'/?video={name}'
+        shelf = self.request('/')['body'].decode()
+        self.assertIn('Lauren Tan', shelf)
+        self.assertIn('跨 UP 主', shelf)
+        self.assertNotIn(f'href="/?video={self.bv.name}"', shelf)
+        self.assertIn(f'{url}&amp;part={bvid}', self.request(f'/?q={bvid}')['body'].decode())
+        reader = self.request(url)['body'].decode()
+        self.assertLess(reader.index('跨作者课程'), reader.index('单 P 讲义'))
+        self.assertLess(reader.index('单 P 讲义'), reader.index('暂未发布'))
+        self.assertIn('作者乙', reader)
+        self.assertIn('选择分 P', reader)
+        transcript = self.request(f'{url}&part={bvid}&chapter=P02&tab=transcript')['body'].decode()
+        self.assertIn(f'https://www.bilibili.com/video/{bvid}/?p=2&amp;t=61', transcript)
+        self.assertIn('这集的材料暂未发布', self.request(f'{url}&part={missing}')['body'].decode())
+        self.assertEqual(self.request(f'/?video={bvid}&part=P02')['status'], 200)
+        self.assertEqual(self.request(f'/collections/{name}.json')['status'], 404)
+
     def test_pdf_byte_ranges_and_head(self):
         (self.bv / 'note.pdf').write_bytes(b'0123456789')
         path = '/files/BV144nc6KEA4/note.pdf'

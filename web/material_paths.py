@@ -1,4 +1,5 @@
 """Filesystem layout shared by the reader and both ends of publishing."""
+import json
 from pathlib import Path
 import re
 
@@ -8,6 +9,7 @@ COLLECTION = re.compile(rf'(?:{BV.pattern}|{NOTE_SET.pattern})')
 AUTHOR = re.compile(r'up-[1-9][0-9]*')
 SEASON = re.compile(r'season-[1-9][0-9]*')
 EPISODE = re.compile(rf'[0-9]*[1-9][0-9]*_({BV.pattern})')
+CUSTOM = re.compile(r'custom-[0-9a-f]{32}')
 PART = re.compile(r'P\d+')
 PUBLIC = {'.pdf', '.jpg', '.jpeg', '.png', '.webp', '.md', '.txt', '.tex', '.zip', '.srt', '.vtt', '.jsonl'}
 
@@ -51,12 +53,68 @@ def is_season_metadata(path):
             and bool(AUTHOR.fullmatch(parts[0]) and SEASON.fullmatch(parts[1])))
 
 
+def is_custom_manifest(path):
+    return (not path.is_absolute() and len(path.parts) == 2 and path.parts[0] == 'collections'
+            and path.suffix == '.json' and bool(CUSTOM.fullmatch(path.stem)))
+
+
+def custom_manifests(root):
+    folder = root / 'collections'
+    if folder.is_symlink() or not folder.is_dir():
+        return
+    for path in sorted(folder.iterdir()):
+        if is_custom_manifest(path.relative_to(root)) and path.is_file() and not path.is_symlink():
+            yield path
+
+
+def positive_timestamp(value):
+    return value if type(value) is int and value > 0 else None
+
+
+def read_custom_manifest(path):
+    data = json.loads(path.read_text(encoding='utf-8'))
+    if not isinstance(data, dict):
+        raise ValueError(f'{path.name}: expected a collection object')
+    title, members = data.get('title'), data.get('members')
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError(f'{path.name}: title is required')
+    if data.get('sort', 'pubdate') != 'pubdate':
+        raise ValueError(f'{path.name}: sort must be pubdate')
+    if (not isinstance(members, list) or not members
+            or any(not isinstance(bv, str) or not BV.fullmatch(bv) for bv in members)
+            or len(set(members)) != len(members)):
+        raise ValueError(f'{path.name}: members must be unique BV IDs')
+    dates = data.get('pubdates', {})
+    if not isinstance(dates, dict) or any(bv not in members or positive_timestamp(ts) is None
+                                          for bv, ts in dates.items()):
+        raise ValueError(f'{path.name}: invalid publication timestamps')
+    return {'title': title.strip(), 'members': members, 'sort': 'pubdate', 'pubdates': dates}
+
+
+def published_collection(path, folders):
+    data = read_custom_manifest(path)
+    for bvid in data['members']:
+        if bvid not in folders:
+            continue
+        metadata = folders[bvid] / 'metadata.json'
+        if metadata.is_symlink() or not metadata.is_file():
+            continue
+        try:
+            details = json.loads(metadata.read_text(encoding='utf-8'))
+            published = positive_timestamp(details.get('data', details).get('pubdate'))
+        except (ValueError, AttributeError):
+            continue
+        if published is not None:
+            data['pubdates'][bvid] = published
+    return (json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(',', ':')) + '\n').encode()
+
+
 def material_path(path):
     """Check a relative path to one public file or its display metadata."""
     parts = path.parts
     if path.is_absolute() or '..' in parts or len(parts) < 2 or parts[-1].startswith('.'):
         return False
-    if is_season_metadata(path):
+    if is_season_metadata(path) or is_custom_manifest(path):
         return True
     if parts[-1] != 'metadata.json' and path.suffix.lower() not in PUBLIC:
         return False

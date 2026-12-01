@@ -13,7 +13,10 @@ import tempfile
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from web.material_paths import material_directories, material_path, reading_directories, season_metadata
+from web.material_paths import (
+    custom_manifests, is_custom_manifest, material_directories, material_path, published_collection,
+    reading_directories, season_metadata,
+)
 from publish_receiver import digest, metadata_bytes
 
 REPOSITORY = Path(__file__).resolve().parents[1]
@@ -25,6 +28,11 @@ def run(command, **kwargs):
 def candidates(source, only):
     matched = False
     seasons = set()
+    for path in custom_manifests(source):
+        relative = path.relative_to(source).as_posix()
+        if not only or only in {path.stem, relative}:
+            yield path, relative
+            matched = True
     for item_id, item in material_directories(source):
         relative = item.relative_to(source)
         selectors = {item_id, relative.as_posix(), *[parent.as_posix() for parent in relative.parents if parent.parts]}
@@ -40,7 +48,7 @@ def candidates(source, only):
                 if not path.is_symlink() and path.is_file() and material_path(name):
                     yield path, name.as_posix()
     if only and not matched:
-        raise ValueError('--only must name an existing BV, kb- item or author/season path')
+        raise ValueError('--only must name an existing BV, kb- item, author/season path or custom collection')
 
 
 def selected_files(source, only, ignore_file, temporary):
@@ -112,7 +120,7 @@ def main():
     parser.add_argument('--config', type=Path, default=REPOSITORY / 'publish.local.json')
     parser.add_argument('--source', type=Path)
     parser.add_argument('--destination', help='SSH_ALIAS:/absolute/data/path, or a local absolute directory')
-    parser.add_argument('--only', help='publish one BV, kb- item, author or author/season path')
+    parser.add_argument('--only', help='publish one BV, kb- item, author/season path or custom collection')
     parser.add_argument('--ignore-file', type=Path, help='default: SOURCE/.shizhiignore')
     parser.add_argument('--dry-run', action='store_true', help='compare without writing to the destination')
     parser.add_argument('--overwrite', action='store_true', help='explicitly replace conflicting files')
@@ -143,6 +151,7 @@ def main():
         stage = temporary / 'materials'
         stage.mkdir()
         manifest = {}
+        folders = dict(material_directories(source))
         for path, name in selected:
             if name in manifest:
                 if manifest[name] != digest(path):
@@ -150,7 +159,9 @@ def main():
                 continue
             copy = stage / name
             copy.parent.mkdir(parents=True, exist_ok=True)
-            if path.name in {'metadata.json', 'season.json'}:
+            if is_custom_manifest(Path(name)):
+                copy.write_bytes(published_collection(path, folders))
+            elif path.name in {'metadata.json', 'season.json'}:
                 copy.write_bytes(metadata_bytes(path))
             else:
                 shutil.copyfile(path, copy)

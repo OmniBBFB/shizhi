@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """Export only files the reader uses; never package videos or build caches."""
 import argparse
+import io
 import tarfile
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from web.material_paths import material_directories, material_path, reading_directories, season_metadata
+from web.material_paths import custom_manifests, material_directories, material_path, published_collection, reading_directories, season_metadata
 
 
 def reading_files(source):
+    yield from custom_manifests(source)
     seasons = set()
     for _, video in material_directories(source):
         if (metadata := season_metadata(video)) and metadata not in seasons:
@@ -31,12 +33,22 @@ def main():
     if not files:
         parser.error('没有找到可导出的 BV 阅读材料')
     output = args.output.resolve()
-    if output.is_relative_to(source) and any(output.is_relative_to(folder) for _, folder in material_directories(source)):
-        parser.error('导出包不能写入 BV 材料目录')
+    if (output == source or output.is_relative_to(source / 'collections')
+            or any(output.is_relative_to(folder) for _, folder in material_directories(source))):
+        parser.error('导出包不能写入材料目录')
     output.parent.mkdir(parents=True, exist_ok=True)
+    manifests = set(custom_manifests(source))
+    folders = dict(material_directories(source))
     with tarfile.open(output, 'w:gz', compresslevel=3) as archive:
         for path in files:
-            archive.add(path, arcname=path.relative_to(source), recursive=False)
+            name = path.relative_to(source)
+            if path in manifests:
+                content = published_collection(path, folders)
+                entry = tarfile.TarInfo(name.as_posix())
+                entry.size = len(content)
+                archive.addfile(entry, io.BytesIO(content))
+            else:
+                archive.add(path, arcname=name, recursive=False)
     print(f'{len(files)} files, {sum(p.stat().st_size for p in files):,} bytes -> {output}')
 
 

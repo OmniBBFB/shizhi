@@ -208,7 +208,9 @@ class Controller(BaseHTTPRequestHandler):
                 return self.send(200, json.dumps(videos, ensure_ascii=False), 'application/json; charset=utf-8')
             if not params.get('video'):
                 kind = params.get('kind', 'all')
-                return self.send(200, view.shelf(videos, params.get('q', ''), kind))
+                curated = {u['id'] for v in videos if v.get('custom') for u in v['units']}
+                shelf = [v for v in videos if v['id'] not in curated]
+                return self.send(200, view.shelf(shelf, params.get('q', ''), kind))
             item_id = params['video']
             video = next((v for v in videos if v['id'] == item_id), None)
             episode = None
@@ -230,11 +232,19 @@ class Controller(BaseHTTPRequestHandler):
                 raise FileNotFoundError(path)
             if not unit:
                 unit = self.library.empty_unit()
+            member = unit if video.get('custom') else None
+            if member:
+                chapters = member['chapters']
+                default_chapter = next((chapter for chapter in chapters if chapter['pdfs']), chapters[0])
+                chapter_id = params.get('chapter', default_chapter['id'])
+                unit = next((chapter for chapter in chapters if chapter['id'] == chapter_id), None)
+                if unit is None:
+                    raise FileNotFoundError(path)
             default_tab = 'pdf' if unit['pdfs'] else ('text' if unit['documents'] else 'files')
             tab = params.get('tab', default_tab)
             if tab not in {'pdf', 'text', 'transcript', 'files'}:
                 return self.send(400, view.error('无法识别这个阅读标签', 400))
-            return self.send(200, view.reader(self.library, video, unit, tab, params.get('doc')))
+            return self.send(200, view.reader(self.library, video, unit, tab, params.get('doc'), member=member))
         except (FileNotFoundError, IsADirectoryError):
             self.send(404, view.error('这份材料没有找到', 404))
         except (BrokenPipeError, ConnectionResetError):

@@ -6,7 +6,7 @@ from urllib.parse import quote
 
 from .material_paths import (
     BV, COLLECTION, EPISODE, NOTE_SET, PART, PUBLIC, material_directories,
-    material_path, reading_directories,
+    custom_manifests, material_path, positive_timestamp, read_custom_manifest, reading_directories,
 )
 
 
@@ -83,6 +83,7 @@ class Library:
                 pages = data.get('pages') if isinstance(data.get('pages'), list) else []
                 owner = data.get('owner') if isinstance(data.get('owner'), dict) else {}
                 display = {'title': data.get('title'), 'owner': {'name': owner.get('name')},
+                           'pubdate': positive_timestamp(data.get('pubdate')),
                            'pages': [{'page': p.get('page'), 'part': p.get('part')}
                                      for p in pages if isinstance(p, dict)]}
                 self._metadata_cache[path] = version, display
@@ -126,6 +127,39 @@ class Library:
                           'part_count': len(units), 'season': season})
         return sorted(shelf, key=lambda item: item['id'])
 
+    def custom_collections(self, videos, folders):
+        by_id = {video['id']: video for video in videos}
+        for path in custom_manifests(self.root):
+            try:
+                data = read_custom_manifest(path)
+            except (OSError, ValueError):
+                continue
+            members = []
+            authors = {}
+            for bvid in data['members']:
+                video = by_id.get(bvid)
+                published = data['pubdates'].get(bvid)
+                if video:
+                    metadata, _ = self.metadata(folders[bvid])
+                    published = metadata.get('pubdate') or published
+                    chapters = video['units'] or [self.empty_unit()]
+                    author_id = folders[bvid].relative_to(self.root).parts[0]
+                    if author_id not in authors or video['author']:
+                        authors[author_id] = video['author']
+                    member = {'id': bvid, 'title': video['title'], 'author': video['author'],
+                              'cover': video['cover'], 'warning': video['warning'], 'chapters': chapters,
+                              'pdfs': [pdf for chapter in chapters for pdf in chapter['pdfs']]}
+                else:
+                    member = {'id': bvid, 'title': f'{bvid}（暂未发布）', 'author': '', 'cover': None,
+                              'warning': '这集的材料暂未发布。', 'chapters': [self.empty_unit()], 'pdfs': []}
+                members.append((published is None, published or 0, bvid, member))
+            units = [dict(member, episode=number) for number, (_, _, _, member)
+                     in enumerate(sorted(members), 1)]
+            yield {'id': path.stem, 'title': data['title'], 'custom': True, 'units': units,
+                   'author': next(iter(authors.values()), '') if len(authors) <= 1 else '跨 UP 主',
+                   'cover': next((unit['cover'] for unit in units if unit['cover']), None),
+                   'pdf_count': sum(len(unit['pdfs']) for unit in units), 'part_count': len(units)}
+
     @staticmethod
     def empty_unit():
         return {'id': 'main', 'title': '视频讲义', 'pdfs': [], 'documents': [],
@@ -155,7 +189,9 @@ class Library:
                            'cover': self.link(covers[0]) if covers else None, 'warning': warning,
                            'units': units, 'pdf_count': sum(len(u['pdfs']) for u in units),
                            'part_count': sum(u['id'] != 'main' for u in units)})
-        return self.group_seasons(videos, folders) if grouped else videos
+        if not grouped:
+            return videos
+        return [*self.group_seasons(videos, folders), *self.custom_collections(videos, folders)]
 
     def document(self, relative):
         path = self.safe_file(relative)

@@ -5,6 +5,7 @@
 !*.pdf
 !metadata.json
 !season.json
+!/collections/custom-*.json
 !cover.jpg
 !cover.png
 !cover.webp

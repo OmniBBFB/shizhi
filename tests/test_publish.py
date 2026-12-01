@@ -146,6 +146,29 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(library[episodes[1]]['pdf_count'], 1)
         self.assertIn('无需上传', self.publish('--only', episodes[1]).stdout)
 
+    def test_custom_manifest_only_publish_enriches_dates_and_replaces_members(self):
+        name = 'custom-' + 'a' * 32
+        folder = self.source / 'collections'
+        folder.mkdir()
+        path = folder / f'{name}.json'
+        (self.part.parent / 'metadata.json').write_text(json.dumps({'pubdate': 100, 'private': True}))
+        missing = 'BV1rRYM65ENj'
+        path.write_text(json.dumps({'title': 'Lauren Tan', 'members': [missing, BV]}))
+        self.publish('--only', name)
+        published = self.target / path.relative_to(self.source)
+        self.assertEqual(json.loads(published.read_text()), {
+            'title': 'Lauren Tan', 'members': [missing, BV], 'pubdates': {BV: 100}, 'sort': 'pubdate',
+        })
+        self.assertFalse((self.target / 'up-1').exists())
+        self.assertIn('无需上传', self.publish('--only', name).stdout)
+        path.write_text(json.dumps({'title': 'Lauren Tan', 'members': [BV]}))
+        self.publish('--only', name, expected=2)
+        self.publish('--only', name, '--overwrite')
+        self.assertEqual(json.loads(published.read_text())['members'], [BV])
+        path.write_text(json.dumps({'title': 'Lauren Tan', 'members': [BV, BV]}))
+        self.publish('--only', name, expected=1)
+        self.assertEqual(json.loads(published.read_text())['members'], [BV])
+
     def test_same_bv_cannot_publish_to_a_second_directory(self):
         self.publish('--only', BV)
         nested = self.source / f'up-2/season-7/01_{BV}'
