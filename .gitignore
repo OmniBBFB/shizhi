@@ -12,3 +12,6 @@ data/*
 
 .hallmark/shots/
 .hallmark/before/
+
+# Workstation-specific publishing paths and SSH settings.
+/publish.local.json

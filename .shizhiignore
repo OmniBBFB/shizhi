@@ -1,0 +1,12 @@
+# Git ignore syntax; source/.shizhiignore is appended after these defaults.
+# Matches material-relative paths under up-<mid>/ and kb-<id>/.
+*
+!*/
+!*.pdf
+!metadata.json
+!season.json
+!cover.jpg
+!cover.png
+!cover.webp
+!transcript.jsonl
+# To also publish notes, add !*.md to source/.shizhiignore.

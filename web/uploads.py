@@ -6,7 +6,7 @@ from pathlib import Path
 import secrets
 import tempfile
 
-from .model import COLLECTION, PART, PUBLIC
+from .material_paths import COLLECTION, EPISODE, PART, PUBLIC
 
 
 class UploadError(Exception):
@@ -54,10 +54,12 @@ class Uploads:
                 any(c in name for c in '/\\\x00:') or len(name.encode('utf-8')) > 240 or
                 Path(name).suffix.lower() not in PUBLIC):
             raise UploadError(400, '文件名或类型不支持，请选择 PDF、笔记、字幕、图片、TeX 或 ZIP。')
-        folder = self.library.root / collection
-        if folder.is_symlink() or not folder.is_dir():
+        folder = self.library.folder_for(collection)
+        if folder is None:
             raise UploadError(404, '资料集不存在，请刷新页面后重新选择。')
         if part:
+            if EPISODE.fullmatch(folder.name):
+                raise UploadError(400, '合集子集接收单 P 讲义，请将讲次留空。')
             folder = folder / part
             if folder.is_symlink():
                 raise UploadError(400, '不能向符号链接目录上传。')

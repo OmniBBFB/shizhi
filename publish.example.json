@@ -1,0 +1,6 @@
+{
+  "source": "~/path/to/bilibili-notes",
+  "destination": "shizhi:/root/docker/main/shizhi/data",
+  "ssh_options": [],
+  "owner": "10001:10001"
+}

@@ -203,23 +203,33 @@ class Controller(BaseHTTPRequestHandler):
                 return self.send(200, view.upload(self.library.catalog()))
             if path not in {'/', '/api/videos'}:
                 raise FileNotFoundError(path)
-            videos = self.library.catalog()
+            videos = self.library.catalog(grouped=path != '/api/videos')
             if path == '/api/videos':
                 return self.send(200, json.dumps(videos, ensure_ascii=False), 'application/json; charset=utf-8')
             if not params.get('video'):
                 kind = params.get('kind', 'all')
                 return self.send(200, view.shelf(videos, params.get('q', ''), kind))
-            video = next((v for v in videos if v['id'] == params['video']), None)
+            item_id = params['video']
+            video = next((v for v in videos if v['id'] == item_id), None)
+            episode = None
             if not video:
-                raise FileNotFoundError(path)
+                video = next((v for v in videos if 'season' in v
+                              and any(u['id'] == item_id for u in v['units'])), None)
+                if not video:
+                    raise FileNotFoundError(path)
+                episode = item_id
             units = video['units']
             default_unit = next((u for u in units if u['pdfs']), units[0] if units else None)
             part = params.get('part', default_unit['id'] if default_unit else 'main')
+            if episode:
+                if params.get('part', 'main') != 'main':
+                    raise FileNotFoundError(path)
+                part = episode
             unit = next((u for u in units if u['id'] == part), None)
             if not unit and units:
                 raise FileNotFoundError(path)
             if not unit:
-                unit = {'id': 'main', 'title': '视频讲义', 'pdfs': [], 'documents': [], 'downloads': [], 'transcript': None}
+                unit = self.library.empty_unit()
             default_tab = 'pdf' if unit['pdfs'] else ('text' if unit['documents'] else 'files')
             tab = params.get('tab', default_tab)
             if tab not in {'pdf', 'text', 'transcript', 'files'}:

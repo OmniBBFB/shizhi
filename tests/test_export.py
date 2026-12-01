@@ -14,7 +14,7 @@ class ExportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             source = root / 'source'
-            video = source / 'BV144nc6KEA4'
+            video = source / 'up-12/BV144nc6KEA4'
             part = video / 'P01'
             part.mkdir(parents=True)
             (video / 'metadata.json').write_text(json.dumps({'title': '课程', 'pages': [{'page': 1, 'part': '第一讲'}]}))
@@ -37,9 +37,9 @@ class ExportTests(unittest.TestCase):
             destination.mkdir()
             with tarfile.open(archive) as bundle:
                 self.assertEqual(set(bundle.getnames()), {
-                    'BV144nc6KEA4/metadata.json', 'BV144nc6KEA4/cover.jpg',
-                    'BV144nc6KEA4/P01/note.pdf', 'BV144nc6KEA4/P01/notes.md',
-                    'BV144nc6KEA4/P01/transcript.jsonl'})
+                    'up-12/BV144nc6KEA4/metadata.json', 'up-12/BV144nc6KEA4/cover.jpg',
+                    'up-12/BV144nc6KEA4/P01/note.pdf', 'up-12/BV144nc6KEA4/P01/notes.md',
+                    'up-12/BV144nc6KEA4/P01/transcript.jsonl'})
                 # The archive was just produced from this fixture and names were checked.
                 bundle.extractall(destination)
             self.assertEqual(Library(source).catalog(), Library(destination).catalog())

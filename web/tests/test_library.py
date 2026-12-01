@@ -14,8 +14,8 @@ class LibraryTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        self.bv = self.root / 'BV144nc6KEA4'
-        self.bv.mkdir()
+        self.bv = self.root / 'up-12' / 'BV144nc6KEA4'
+        self.bv.mkdir(parents=True)
         (self.bv / 'metadata.json').write_text(json.dumps({'data': {'title': '<script>alert(1)</script>', 'pages': [{'page': 1, 'part': '第一讲'}]}}))
         self.lib = Library(self.root)
 
@@ -80,6 +80,39 @@ class RoutesTests(LibraryTests):
         self.assertEqual(self.request('/?video=BV144nc6KEA4&tab=invalid')['status'], 400)
         self.assertEqual(self.request('/static/../../model.py')['status'], 404)
         self.assertEqual(len(json.loads(self.request('/api/videos')['body'])), 1)
+
+    def test_season_has_one_shelf_entry_and_stable_episode_links(self):
+        season = self.bv.parent / 'season-7988121'
+        first = 'BV1HuZcBEEyy'
+        last = 'BV1z6Mu6LE7i'
+        for number, bvid, title in [(99, first, '分集甲'), (100, last, '分集乙')]:
+            episode = season / f'{number}_{bvid}'
+            episode.mkdir(parents=True)
+            (episode / 'metadata.json').write_text(json.dumps({'title': title}))
+            (episode / 'lecture.pdf').write_bytes(b'%PDF ' + title.encode())
+            (episode / 'transcript.jsonl').write_text(json.dumps({'start': 61, 'text': title}))
+        (season / 'season.json').write_text(json.dumps({'title': 'Agentic Infra'}))
+        shelf = self.request('/?kind=course')['body'].decode()
+        url = '/?video=season-12-7988121'
+        self.assertEqual(shelf.count(f'href="{url}"'), 1)
+        self.assertIn('Agentic Infra', shelf)
+        self.assertIn('合集 · 2 集', shelf)
+        search = self.request(f'/?q={last}')['body'].decode()
+        self.assertIn(f'{url}&amp;part={last}', search)
+        reader = self.request(url)['body'].decode()
+        self.assertLess(reader.index('第 99 集'), reader.index('第 100 集'))
+        self.assertIn(f'data-pdf-url="/files/{first}/lecture.pdf"', reader)
+        reader = self.request(f'{url}&part={last}')['body'].decode()
+        self.assertIn(f'data-pdf-url="/files/{last}/lecture.pdf"', reader)
+        self.assertIn(f'https://www.bilibili.com/video/{last}/', reader)
+        self.assertEqual(self.request(f'{url}&part=unknown')['status'], 404)
+        old = self.request(f'/?video={last}&part=main&tab=transcript')['body'].decode()
+        self.assertIn(f'value="{last}" selected', old)
+        self.assertIn(f'https://www.bilibili.com/video/{last}/?p=1&amp;t=61', old)
+        self.assertEqual(self.request(f'/files/{last}/lecture.pdf')['body'], b'%PDF ' + '分集乙'.encode())
+        api_ids = {video['id'] for video in json.loads(self.request('/api/videos')['body'])}
+        self.assertEqual(api_ids, {self.bv.name, first, last})
+        self.assertIn(f'value="{last}"', self.request('/upload')['body'].decode())
 
     def test_pdf_byte_ranges_and_head(self):
         (self.bv / 'note.pdf').write_bytes(b'0123456789')

@@ -102,8 +102,8 @@ class UploadTests(unittest.TestCase):
         self.assertEqual(list(self.root.rglob('.upload-*')), [])
 
     def test_existing_video_part_accepts_scp_and_web_files(self):
-        video = self.root / 'BV144nc6KEA4'
-        video.mkdir()
+        video = self.root / 'up-12' / 'BV144nc6KEA4'
+        video.mkdir(parents=True)
         (video / 'metadata.json').write_text('{"title":"已有视频"}')
         path = self.upload_path(video.name, 'note.pdf', 'P01')
         self.assertEqual(self.request('POST', path, b'%PDF')[0], 201)

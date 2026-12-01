@@ -6,19 +6,18 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from web.model import COLLECTION, PART, PUBLIC
+from web.material_paths import material_directories, material_path, reading_directories, season_metadata
 
 
 def reading_files(source):
-    for video in sorted(source.iterdir()):
-        if video.is_symlink() or not video.is_dir() or not COLLECTION.fullmatch(video.name):
-            continue
-        folders = [video] + [p for p in sorted(video.iterdir())
-                             if PART.fullmatch(p.name) and not p.is_symlink() and p.is_dir()]
-        for folder in folders:
+    seasons = set()
+    for _, video in material_directories(source):
+        if (metadata := season_metadata(video)) and metadata not in seasons:
+            seasons.add(metadata)
+            yield metadata
+        for folder in reading_directories(video):
             for path in sorted(folder.iterdir()):
-                if (not path.is_symlink() and path.is_file() and
-                        (path.suffix.lower() in PUBLIC or path.name == 'metadata.json')):
+                if not path.is_symlink() and path.is_file() and material_path(path.relative_to(source)):
                     yield path
 
 
@@ -32,7 +31,7 @@ def main():
     if not files:
         parser.error('没有找到可导出的 BV 阅读材料')
     output = args.output.resolve()
-    if output.is_relative_to(source) and output.parts[len(source.parts):][0].startswith('BV'):
+    if output.is_relative_to(source) and any(output.is_relative_to(folder) for _, folder in material_directories(source)):
         parser.error('导出包不能写入 BV 材料目录')
     output.parent.mkdir(parents=True, exist_ok=True)
     with tarfile.open(output, 'w:gz', compresslevel=3) as archive:

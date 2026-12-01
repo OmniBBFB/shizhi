@@ -20,17 +20,31 @@ def layout(title, body):
 
 
 def shelf(videos, query='', kind='all'):
-    filtered = [v for v in videos if query.casefold() in (v['title']+' '+v['id']+' '+v['author']+' '+' '.join(u['title'] for u in v['units'])).casefold()
-                and (kind != 'pdf' or v['pdf_count']) and (kind != 'course' or v['part_count'])]
-    options = ''.join(f'<option value="{key}" {"selected" if key == kind else ""}>{label}</option>' for key, label in [('all','全部材料'),('pdf','有 PDF 讲义'),('course','多分 P 课程')])
+    term = query.casefold()
+    filtered = []
+    for video in videos:
+        if (kind == 'pdf' and not video['pdf_count']) or (kind == 'course' and not video['part_count']):
+            continue
+        item_text = ' '.join(video[key] for key in ('title', 'id', 'author')).casefold()
+        match = next((u for u in video['units'] if term in f"{u['title']} {u['id']}".casefold()), None)
+        if term in item_text or match:
+            part = match['id'] if term and 'season' in video and term not in item_text else None
+            filtered.append((video, part))
+    options = ''.join(f'<option value="{key}" {"selected" if key == kind else ""}>{label}</option>' for key, label in [('all','全部材料'),('pdf','有 PDF 讲义'),('course','合集和分 P 课程')])
     rows = ''
-    for v in filtered:
+    for v, part in filtered:
         cover = f'<img src="{e(v["cover"])}" alt="" width="240" height="135" loading="lazy">' if v['cover'] else '<div class="cover-empty">暂无封面</div>'
         state = f'{v["pdf_count"]} 份 PDF' if v['pdf_count'] else '暂无 PDF'
-        rows += f'''<li><a class="video-row" href="{e(url(video=v['id']))}">{cover}<div class="row-title"><h2>{e(v['title'])}</h2><p>{e(v['author'])}</p><small>{e(v['id'])}</small></div><div class="row-state"><span class="tag">{state}</span><p>{str(v['part_count'])+' 个分 P' if v['part_count'] else '资料集'}</p><span class="read-label">阅读材料</span></div></a></li>'''
+        if 'season' in v:
+            unit_count = f"合集 · {v['part_count']} 集"
+            identifier = f"合集 {v['season']}"
+        else:
+            unit_count = f"{v['part_count']} 个分 P" if v['part_count'] else '资料集'
+            identifier = v['id']
+        rows += f'''<li><a class="video-row" href="{e(url(video=v['id'], part=part))}">{cover}<div class="row-title"><h2>{e(v['title'])}</h2><p>{e(v['author'])}</p><small>{e(identifier)}</small></div><div class="row-state"><span class="tag">{state}</span><p>{unit_count}</p><span class="read-label">阅读材料</span></div></a></li>'''
     empty = '<section class="empty"><h2>还没有匹配的资料</h2><p>试试视频标题、BV 号，或切换材料类型。</p><a class="button" href="/">查看全部资料</a></section>'
     return layout('全部资料', f'''<section class="intro"><h1>让看过的，成为你的。</h1><p>在讲义、总结和原始字幕之间，重新找到值得记住的内容。</p></section>
-<form class="filters" method="get"><div class="search-field"><label for="q">搜索书架</label><input id="q" name="q" type="search" value="{e(query)}" placeholder="标题、BV 号或分 P 名称"></div><div><label for="kind">材料类型</label><select name="kind" id="kind">{options}</select></div><button class="primary" type="submit">查找资料</button><p class="loading" role="status" hidden>正在读取书架…</p></form>
+<form class="filters" method="get"><div class="search-field"><label for="q">搜索书架</label><input id="q" name="q" type="search" value="{e(query)}" placeholder="标题、BV 号或讲次名称"></div><div><label for="kind">材料类型</label><select name="kind" id="kind">{options}</select></div><button class="primary" type="submit">查找资料</button><p class="loading" role="status" hidden>正在读取书架…</p></form>
 <div class="list-heading"><h2>全部资料</h2><p role="status">找到 {len(filtered)} 个资料集</p></div><ul class="shelf">{rows}</ul>{empty if not filtered else ''}''')
 
 
@@ -56,10 +70,18 @@ def plain_document(text):
 
 def reader(library, video, unit, tab, doc=None):
     vid, uid = video['id'], unit['id']
+    grouped = 'season' in video
+    source = uid if grouped else vid
+    cover = unit['cover'] if grouped else video['cover']
+    notice = unit['warning'] if grouped else video['warning']
+    selection = '分集' if grouped else '讲次'
     base = dict(video=vid, part=uid)
     tabs = ''.join(f'<a {"aria-current=page" if key == tab else ""} href="{e(url(**base,tab=key))}">{label}</a>' for key,label in [('pdf','PDF 讲义'),('text','文本总结'),('transcript','原始字幕'),('files','全部材料')])
-    options = ''.join(f'<option value="{e(u["id"])}" {"selected" if u["id"] == uid else ""}>{e(u["id"]+" / "+u["title"])}</option>' for u in video['units'])
-    selector = f'<form method="get" class="part-picker"><input type="hidden" name="video" value="{e(vid)}"><input type="hidden" name="tab" value="{e(tab)}"><label for="part">选择讲次</label><select name="part" id="part">{options}</select><button type="submit">打开讲次</button></form>' if len(video['units']) > 1 else ''
+    options = ''.join(
+        f'<option value="{e(item["id"])}" {"selected" if item["id"] == uid else ""}>{e(label)} / {e(item["title"])}</option>'
+        for item in video['units']
+        for label in [f'第 {item["episode"]} 集' if grouped else item['id']])
+    selector = f'<form method="get" class="part-picker"><input type="hidden" name="video" value="{e(vid)}"><input type="hidden" name="tab" value="{e(tab)}"><label for="part">选择{selection}</label><select name="part" id="part">{options}</select><button type="submit">打开{selection}</button></form>' if len(video['units']) > 1 else ''
     content = ''
     if tab in {'pdf','text'}:
         files = unit['pdfs'] if tab == 'pdf' else unit['documents']
@@ -88,8 +110,8 @@ def reader(library, video, unit, tab, doc=None):
                 row = json.loads(line)
                 start = max(0, int(float(row.get('start', 0))))
                 stamp = f'{start//3600:02d}:{start//60%60:02d}:{start%60:02d}'
-                timestamp = (f'<a href="https://www.bilibili.com/video/{e(vid)}/?{e(urlencode({"p": int(uid[1:]) if uid.startswith("P") else 1,"t":start}))}">{stamp}</a>'
-                             if vid.startswith('BV') else f'<span>{stamp}</span>')
+                timestamp = (f'<a href="https://www.bilibili.com/video/{e(source)}/?{e(urlencode({"p": int(uid[1:]) if uid.startswith("P") else 1,"t":start}))}">{stamp}</a>'
+                             if source.startswith('BV') else f'<span>{stamp}</span>')
                 lines.append(f'<p>{timestamp}<span>{e(row.get("text", ""))}</span></p>')
             except (ValueError, TypeError, AttributeError, OverflowError):
                 lines.append(f'<p>{e(line)}</p>')
@@ -98,9 +120,9 @@ def reader(library, video, unit, tab, doc=None):
         content = '<ul class="file-list">'+''.join(f'<li><span>{e(f["name"])}</span><a href="{e(f["url"])}" download>下载文件</a></li>' for f in unit['downloads'])+'</ul>' if unit['downloads'] else ''
     if not content:
         content = '<section class="empty"><h2>这个讲次暂无此类材料</h2><p>可以切换阅读标签，查看已经生成的内容。</p><a class="button" href="'+e(url(**base,tab='files'))+'">查看全部材料</a></section>'
-    image = f'<img class="reader-cover" src="{e(video["cover"])}" alt="视频原始封面" width="240" height="135">' if video['cover'] else ''
-    warning = f'<p class="notice">{e(video["warning"])}</p>' if video['warning'] else ''
-    source_link = f'<a href="https://www.bilibili.com/video/{e(vid)}/">观看原视频</a>' if vid.startswith('BV') else ''
+    image = f'<img class="reader-cover" src="{e(cover)}" alt="视频原始封面" width="240" height="135">' if cover else ''
+    warning = f'<p class="notice">{e(notice)}</p>' if notice else ''
+    source_link = f'<a href="https://www.bilibili.com/video/{e(source)}/">观看原视频</a>' if source.startswith('BV') else ''
     return layout(video['title'], f'''<a class="back" href="/">返回全部资料</a><section class="reader-head">{image}<div><h1>{e(video['title'])}</h1><p>{e(video['author'])}</p>{source_link}</div></section>{warning}{selector}<div class="reading-title"><h2>{e(unit['title'])}</h2></div><nav class="tabs" aria-label="阅读方式">{tabs}</nav><section class="reading">{content}</section>''')
 
 
