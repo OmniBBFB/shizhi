@@ -97,6 +97,10 @@ def reader(library, video, unit, tab, doc=None, *, member=None):
             f'<option value="{e(chapter["id"])}" {"selected" if chapter == unit else ""}>{e(chapter["id"])} / {e(chapter["title"])}</option>'
             for chapter in member['chapters'])
         selector += f'<form method="get" class="part-picker"><input type="hidden" name="video" value="{e(vid)}"><input type="hidden" name="part" value="{e(uid)}"><input type="hidden" name="tab" value="{e(tab)}"><label for="chapter">选择分 P</label><select name="chapter" id="chapter">{chapters}</select><button type="submit">打开分 P</button></form>'
+    if video.get('supplements'):
+        links = ''.join(f'<li><a href="{e(url(video=note["id"]))}">{e(note["title"])}</a></li>'
+                        for note in video['supplements'])
+        selector += f'<nav aria-label="补充笔记"><strong>补充笔记</strong><ul>{links}</ul></nav>'
     content = ''
     if tab in {'pdf','text'}:
         files = unit['pdfs'] if tab == 'pdf' else unit['documents']

@@ -79,6 +79,8 @@ python3 scripts/publish.py --only BV144nc6KEA4 --overwrite
 
 `mid` 为主投 UP 主标识，联合投稿也归到主投账号。先判分 P，再判合集。合集单 P 的序号是完整列表中的位置。公开书架将同一合集显示为一个条目，阅读页按原序号切换已有分集。可在合集根目录放置 `season.json`（`{"title":"合集名称"}`）。发布时会同步该文件。每集原有的 BV 阅读和下载链接继续可用，上传仍选择具体视频。
 
+合集可关联已发布的补充笔记。在 `season.json` 中添加 `"supplements":["kb-资料标识"]`，按阅读顺序列出资料集 ID。阅读页显示「补充笔记」入口；合集分集数、视频讲义数与完整度仅按官方视频成员计算。
+
 默认 [`.shizhiignore`](.shizhiignore) 允许 PDF、`metadata.json`、`cover.jpg/png/webp` 和 `transcript.jsonl`。发布跳过符号链接、帧目录、音视频、脚本和构建缓存。`--only` 接受 BV、`kb-标识`、`up-<mid>` 或 `up-<mid>/season-<合集 ID>`。例如，`--only up-59807853/season-7988121` 发布 Agentic Infra 已归档的子集。
 
 在材料根目录创建 `.shizhiignore` 可追加 Git 忽略规则。模式匹配材料的相对路径。

@@ -91,7 +91,13 @@ class RoutesTests(LibraryTests):
             (episode / 'metadata.json').write_text(json.dumps({'title': title}))
             (episode / 'lecture.pdf').write_bytes(b'%PDF ' + title.encode())
             (episode / 'transcript.jsonl').write_text(json.dumps({'start': 61, 'text': title}))
-        (season / 'season.json').write_text(json.dumps({'title': 'Agentic Infra'}))
+        note = self.root / 'kb-extra'
+        note.mkdir()
+        (note / 'extra.pdf').write_bytes(b'%PDF')
+        (note / 'metadata.json').write_text(json.dumps({'title': '课件补讲'}))
+        (season / 'season.json').write_text(json.dumps({'title': 'Agentic Infra', 'supplements': [note.name]}))
+        course = next(v for v in self.lib.catalog(grouped=True) if v.get('season'))
+        self.assertEqual((course['part_count'], course['pdf_count']), (2, 2))
         shelf = self.request('/?kind=course')['body'].decode()
         url = '/?video=season-12-7988121'
         self.assertEqual(shelf.count(f'href="{url}"'), 1)
@@ -100,6 +106,7 @@ class RoutesTests(LibraryTests):
         search = self.request(f'/?q={last}')['body'].decode()
         self.assertIn(f'{url}&amp;part={last}', search)
         reader = self.request(url)['body'].decode()
+        self.assertIn('href="/?video=kb-extra">课件补讲</a>', reader)
         self.assertLess(reader.index('第 99 集'), reader.index('第 100 集'))
         self.assertIn(f'data-pdf-url="/files/{first}/lecture.pdf"', reader)
         reader = self.request(f'{url}&part={last}')['body'].decode()
@@ -111,7 +118,7 @@ class RoutesTests(LibraryTests):
         self.assertIn(f'https://www.bilibili.com/video/{last}/?p=1&amp;t=61', old)
         self.assertEqual(self.request(f'/files/{last}/lecture.pdf')['body'], b'%PDF ' + '分集乙'.encode())
         api_ids = {video['id'] for video in json.loads(self.request('/api/videos')['body'])}
-        self.assertEqual(api_ids, {self.bv.name, first, last})
+        self.assertEqual(api_ids, {self.bv.name, first, last, note.name})
         self.assertIn(f'value="{last}"', self.request('/upload')['body'].decode())
 
     def test_custom_collection_hides_member_tiles_and_keeps_cross_author_parts(self):

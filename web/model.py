@@ -6,7 +6,7 @@ from urllib.parse import quote
 
 from .material_paths import (
     BV, COLLECTION, EPISODE, NOTE_SET, PART, PUBLIC, material_directories,
-    custom_manifests, material_path, positive_timestamp, read_custom_manifest, reading_directories,
+    custom_manifests, material_path, positive_timestamp, read_custom_manifest, reading_directories, season_supplements,
 )
 
 
@@ -86,6 +86,8 @@ class Library:
                            'pubdate': positive_timestamp(data.get('pubdate')),
                            'pages': [{'page': p.get('page'), 'part': p.get('part')}
                                      for p in pages if isinstance(p, dict)]}
+                if filename == 'season.json':
+                    display['supplements'] = season_supplements(data)
                 self._metadata_cache[path] = version, display
                 return display, ''
             except (OSError, ValueError, AttributeError):
@@ -104,6 +106,7 @@ class Library:
     def group_seasons(self, videos, folders):
         shelf = []
         seasons = {}
+        notes = {v['id']: v['title'] for v in videos if NOTE_SET.fullmatch(v['id'])}
         for video in videos:
             folder = folders[video['id']]
             if not EPISODE.fullmatch(folder.name):
@@ -124,7 +127,8 @@ class Library:
                           'author': next((v['author'] for _, v in members if v['author']), ''),
                           'cover': next((unit['cover'] for unit in units if unit['cover']), None),
                           'units': units, 'pdf_count': sum(v['pdf_count'] for _, v in members),
-                          'part_count': len(units), 'season': season})
+                          'part_count': len(units), 'season': season,
+                          'supplements': [{'id': i, 'title': notes[i]} for i in data.get('supplements', []) if i in notes]})
         return sorted(shelf, key=lambda item: item['id'])
 
     def custom_collections(self, videos, folders):

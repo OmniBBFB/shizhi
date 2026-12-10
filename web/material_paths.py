@@ -14,6 +14,13 @@ PART = re.compile(r'P\d+')
 PUBLIC = {'.pdf', '.jpg', '.jpeg', '.png', '.webp', '.md', '.txt', '.tex', '.zip', '.srt', '.vtt', '.jsonl'}
 
 
+def season_supplements(data):
+    ids = data.get('supplements', [])
+    if not isinstance(ids, list) or any(not isinstance(i, str) or not NOTE_SET.fullmatch(i) for i in ids):
+        raise ValueError('season supplements must be a list of kb- identifiers')
+    return list(dict.fromkeys(ids))
+
+
 def directories(folder):
     return (path for path in sorted(folder.iterdir()) if not path.is_symlink() and path.is_dir())
 

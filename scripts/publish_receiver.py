@@ -10,7 +10,7 @@ import sys
 
 if 'material_path' not in globals():
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from web.material_paths import is_custom_manifest, is_season_metadata, material_path, material_directories, read_custom_manifest
+    from web.material_paths import is_custom_manifest, is_season_metadata, material_path, material_directories, read_custom_manifest, season_supplements
 
 
 def display_metadata(data):
@@ -32,6 +32,8 @@ def metadata_bytes(path):
         if not isinstance(title, str) or not title.strip():
             raise ValueError('season.json requires a nonempty title')
         display = {'title': title.strip()}
+        if supplements := season_supplements(data.get('data', data)):
+            display['supplements'] = supplements
     return (json.dumps(display, ensure_ascii=False, sort_keys=True, separators=(',', ':')) + '\n').encode()
 
 
