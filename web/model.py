@@ -106,7 +106,7 @@ class Library:
     def group_seasons(self, videos, folders):
         shelf = []
         seasons = {}
-        notes = {v['id']: v['title'] for v in videos if NOTE_SET.fullmatch(v['id'])}
+        notes = {v['id']: v for v in videos if NOTE_SET.fullmatch(v['id'])}
         for video in videos:
             folder = folders[video['id']]
             if not EPISODE.fullmatch(folder.name):
@@ -123,13 +123,17 @@ class Library:
                 material = video['units'][0] if video['units'] else self.empty_unit()
                 units.append(dict(material, id=video['id'], title=video['title'], episode=number,
                                   cover=video['cover'], warning=video['warning']))
+            for note_id in data.get('supplements', []):
+                if note := notes.get(note_id):
+                    units.append(dict(note, supplement=True, chapters=note['units'] or [self.empty_unit()],
+                                      pdfs=[pdf for chapter in note['units'] for pdf in chapter['pdfs']]))
             shelf.append({'id': f'season-{mid}-{season}', 'title': str(data.get('title') or f'合集 {season}'),
                           'author': next((v['author'] for _, v in members if v['author']), ''),
                           'cover': next((unit['cover'] for unit in units if unit['cover']), None),
                           'units': units, 'pdf_count': sum(v['pdf_count'] for _, v in members),
-                          'part_count': len(units), 'season': season,
-                          'supplements': [{'id': i, 'title': notes[i]} for i in data.get('supplements', []) if i in notes]})
-        return sorted(shelf, key=lambda item: item['id'])
+                          'part_count': len(members), 'season': season})
+        linked = {u['id'] for v in shelf if 'season' in v for u in v['units'] if u.get('supplement')}
+        return sorted((v for v in shelf if v['id'] not in linked), key=lambda item: item['id'])
 
     def custom_collections(self, videos, folders):
         by_id = {video['id']: video for video in videos}

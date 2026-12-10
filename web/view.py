@@ -88,19 +88,15 @@ def reader(library, video, unit, tab, doc=None, *, member=None):
         heading = f"{heading} · {unit['title']}"
     tabs = ''.join(f'<a {"aria-current=page" if key == tab else ""} href="{e(url(**base,tab=key))}">{label}</a>' for key,label in [('pdf','PDF 讲义'),('text','文本总结'),('transcript','原始字幕'),('files','全部材料')])
     options = ''.join(
-        f'<option value="{e(item["id"])}" {"selected" if item["id"] == uid else ""}>{e(label)} / {e(item["title"])}{e(" / " + item["author"]) if member and item["author"] else ""}</option>'
+        f'<option value="{e(item["id"])}" {"selected" if item["id"] == uid else ""}>{e(label)} / {e(item["title"])}{e(" / " + item["author"]) if video.get("custom") and item["author"] else ""}</option>'
         for item in video['units']
-        for label in [f'第 {item["episode"]} 集' if grouped else item['id']])
+        for label in ['补充笔记' if item.get('supplement') else f'第 {item["episode"]} 集' if grouped else item['id']])
     selector = f'<form method="get" class="part-picker"><input type="hidden" name="video" value="{e(vid)}"><input type="hidden" name="tab" value="{e(tab)}"><label for="part">选择{selection}</label><select name="part" id="part">{options}</select><button type="submit">打开{selection}</button></form>' if len(video['units']) > 1 else ''
     if member and len(member['chapters']) > 1:
         chapters = ''.join(
             f'<option value="{e(chapter["id"])}" {"selected" if chapter == unit else ""}>{e(chapter["id"])} / {e(chapter["title"])}</option>'
             for chapter in member['chapters'])
         selector += f'<form method="get" class="part-picker"><input type="hidden" name="video" value="{e(vid)}"><input type="hidden" name="part" value="{e(uid)}"><input type="hidden" name="tab" value="{e(tab)}"><label for="chapter">选择分 P</label><select name="chapter" id="chapter">{chapters}</select><button type="submit">打开分 P</button></form>'
-    if video.get('supplements'):
-        links = ''.join(f'<li><a href="{e(url(video=note["id"]))}">{e(note["title"])}</a></li>'
-                        for note in video['supplements'])
-        selector += f'<nav aria-label="补充笔记"><strong>补充笔记</strong><ul>{links}</ul></nav>'
     content = ''
     if tab in {'pdf','text'}:
         files = unit['pdfs'] if tab == 'pdf' else unit['documents']

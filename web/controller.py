@@ -219,6 +219,14 @@ class Controller(BaseHTTPRequestHandler):
                               and any(u['id'] == item_id for u in v['units'])), None)
                 if not video:
                     raise FileNotFoundError(path)
+                if item_id.startswith('kb-'):
+                    location = view.url(video=video['id'], part=item_id, chapter=params.get('part'),
+                                        tab=params.get('tab'), doc=params.get('doc'))
+                    self.send_response(302)
+                    self.send_header('Location', location)
+                    self.send_header('Content-Length', '0')
+                    self.end_headers()
+                    return
                 episode = item_id
             units = video['units']
             default_unit = next((u for u in units if u['pdfs']), units[0] if units else None)
@@ -232,7 +240,7 @@ class Controller(BaseHTTPRequestHandler):
                 raise FileNotFoundError(path)
             if not unit:
                 unit = self.library.empty_unit()
-            member = unit if video.get('custom') else None
+            member = unit if video.get('custom') or unit.get('supplement') else None
             if member:
                 chapters = member['chapters']
                 default_chapter = next((chapter for chapter in chapters if chapter['pdfs']), chapters[0])
